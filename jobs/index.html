@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://telegram.org; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors https://web.telegram.org https://*.telegram.org; base-uri 'none'; form-action 'none'">
+<title>Вакансии в Сербии</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="logo" aria-hidden="true">RS</div>
+  <div>
+    <h1>Вакансии в Сербии</h1>
+    <p class="sub" id="stats">Загрузка…</p>
+  </div>
+  <button class="icon-btn" id="themeToggle" type="button" aria-label="Переключить тему">◐</button>
+</header>
+
+<main class="wrap" id="view"></main>
+
+<nav class="tabs" aria-label="Разделы">
+  <button type="button" data-tab="feed" aria-current="page"><span class="ico" aria-hidden="true">☰</span>Лента</button>
+  <button type="button" data-tab="filters"><span class="ico" aria-hidden="true">⛃</span>Фильтры</button>
+  <button type="button" data-tab="saved"><span class="ico" aria-hidden="true">★</span>Сохранённые <span class="tab-count" id="savedCount"></span></button>
+  <button type="button" data-tab="about"><span class="ico" aria-hidden="true">i</span>О проекте</button>
+</nav>
+
+<dialog class="sheet" id="sheet" aria-labelledby="sheetTitle"></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js" defer></script>
+</body>
+</html>
