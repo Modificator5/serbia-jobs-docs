@@ -42,7 +42,7 @@ const SHARDS = 8;
 const PAGE = 50;
 const THEME_KEY = "sj_theme";
 const FILTERS_KEY = "sj_filters_v1";
-const APP_VERSION = "2026-12-03-2";
+const APP_VERSION = "2026-12-03-3";
 
 function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({
@@ -294,9 +294,19 @@ if (isBrowser) {
   function getItems(keys) {
     return new Promise((resolve) => {
       if (!cloudAvailable()) return resolve([]);
+      let done = false;
+      const finish = (items) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(items);
+      };
+      // A Telegram client may never call the callback. Never let CloudStorage
+      // block the vacancy feed.
+      const timer = setTimeout(() => finish([]), 3000);
       try {
-        tg.CloudStorage.getItems(keys, (err, items) => resolve(err ? [] : items || []));
-      } catch { resolve([]); }
+        tg.CloudStorage.getItems(keys, (err, items) => finish(err ? [] : items || []));
+      } catch { finish([]); }
     });
   }
 
@@ -362,6 +372,12 @@ if (isBrowser) {
     }
   }
 
+  function mergeMap(target, source) {
+    for (const [id, ts] of source) {
+      if (!target.has(id) || target.get(id) < ts) target.set(id, ts);
+    }
+  }
+
   function updateCounters() {
     statsEl.textContent = `${S.jobs.length} вакансий · ${S.saved.size} сохранено`;
     savedCountEl.textContent = S.saved.size ? String(S.saved.size) : "";
@@ -378,21 +394,30 @@ if (isBrowser) {
     return dir + name;
   }
 
-  async function fetchJson(url) {
+  function fetchJson(url) {
     const bust = url + (url.includes("?") ? "&" : "?") + "v=" + Date.now();
-    let timer = null;
-    let ctrl = null;
-    if (typeof AbortController !== "undefined") {
-      ctrl = new AbortController();
-      timer = setTimeout(() => ctrl.abort(), 20000);
-    }
-    try {
-      const res = await fetch(bust, { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.json();
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
+    return new Promise((resolve, reject) => {
+      let done = false;
+      const finish = (fn, value) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        fn(value);
+      };
+      // Hard timeout: some WebViews neither resolve nor reject fetch().
+      const timer = setTimeout(() => finish(reject, new Error("таймаут 12 с")), 12000);
+      try {
+        fetch(bust, { cache: "no-store" })
+          .then((res) => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.json();
+          })
+          .then((data) => finish(resolve, data))
+          .catch((e) => finish(reject, e));
+      } catch (e) {
+        finish(reject, e);
+      }
+    });
   }
 
   // Fallback for WebViews where fetch() is blocked or unreliable: the exporter
@@ -400,14 +425,22 @@ if (isBrowser) {
   function loadViaScript() {
     return new Promise((resolve, reject) => {
       const script = document.createElement("script");
+      let done = false;
+      const finish = (fn, value) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        fn(value);
+      };
+      const timer = setTimeout(() => finish(reject, new Error("таймаут 15 с")), 15000);
       script.src = assetUrl("jobs.js") + "?v=" + Date.now();
       script.async = true;
       script.onload = () => {
         const data = window.__JOBS__;
-        if (data && Array.isArray(data.jobs)) resolve(data);
-        else reject(new Error("jobs.js загрузился без данных"));
+        if (data && Array.isArray(data.jobs)) finish(resolve, data);
+        else finish(reject, new Error("jobs.js загрузился без данных"));
       };
-      script.onerror = () => reject(new Error("jobs.js не загрузился"));
+      script.onerror = () => finish(reject, new Error("jobs.js не загрузился"));
       document.head.appendChild(script);
     });
   }
@@ -614,7 +647,7 @@ if (isBrowser) {
       return;
     }
     if (!S.loaded) {
-      view.innerHTML = '<div class="empty"><p>Загрузка вакансий…</p></div>';
+      view.innerHTML = `<div class="empty"><p>Загрузка вакансий…</p><p class="note">Версия: ${esc(APP_VERSION)}</p></div>`;
       return;
     }
     if (S.tab === "filters") renderFilters();
@@ -932,14 +965,37 @@ if (isBrowser) {
       try { tg.BackButton.show(); } catch { /* ignore */ }
     }
     render();
-    [S.saved, S.hidden] = await Promise.all([loadMap("saved"), loadMap("hidden")]);
-    if (S.loaded) pruneMaps();
-    updateCounters();
-    render();
-    await loadData();
+
+    // Data must not wait for CloudStorage: some Telegram clients never fire
+    // the getItems callback. Both start together; the feed renders as soon as
+    // the data arrives.
+    const watchdog = setTimeout(() => {
+      if (!S.loaded && !S.error) {
+        S.error = "Данные не загрузились за 30 секунд. Проверьте соединение и нажмите «Повторить».";
+        render();
+      }
+    }, 30000);
+
+    const mapsPromise = Promise.all([loadMap("saved"), loadMap("hidden")]);
+    const dataPromise = loadData();
+    try {
+      const [saved, hidden] = await mapsPromise;
+      mergeMap(S.saved, saved);
+      mergeMap(S.hidden, hidden);
+      if (S.loaded) pruneMaps();
+      updateCounters();
+      if (S.loaded) render();
+    } catch { /* CloudStorage is optional */ }
+    await dataPromise;
+    clearTimeout(watchdog);
   }
 
-  boot();
+  boot().catch((e) => {
+    try {
+      S.error = `Ошибка запуска: ${e && e.message ? e.message : "неизвестная ошибка"}`;
+      render();
+    } catch { /* nothing else to do */ }
+  });
 }
 
 if (typeof module !== "undefined" && module.exports) {
