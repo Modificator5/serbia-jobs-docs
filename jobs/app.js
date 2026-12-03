@@ -366,6 +366,51 @@ if (isBrowser) {
     savedCountEl.textContent = S.saved.size ? String(S.saved.size) : "";
   }
 
+  // Absolute URL built from the current path. Fixes `/jobs` without a trailing
+  // slash, which a WebView may resolve to `/jobs.json` instead of `/jobs/jobs.json`.
+  function assetUrl(name) {
+    const p = (window.location && window.location.pathname) || "/";
+    let dir;
+    if (/\/$/.test(p)) dir = p;
+    else if (/\.[a-z0-9]+$/i.test(p)) dir = p.replace(/[^/]*$/, "");
+    else dir = p + "/";
+    return dir + name;
+  }
+
+  async function fetchJson(url) {
+    const bust = url + (url.includes("?") ? "&" : "?") + "v=" + Date.now();
+    let timer = null;
+    let ctrl = null;
+    if (typeof AbortController !== "undefined") {
+      ctrl = new AbortController();
+      timer = setTimeout(() => ctrl.abort(), 20000);
+    }
+    try {
+      const res = await fetch(bust, { cache: "no-store", signal: ctrl ? ctrl.signal : undefined });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  // Fallback for WebViews where fetch() is blocked or unreliable: the exporter
+  // writes jobs.js with `window.__JOBS__ = {...}` next to jobs.json.
+  function loadViaScript() {
+    return new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = assetUrl("jobs.js") + "?v=" + Date.now();
+      script.async = true;
+      script.onload = () => {
+        const data = window.__JOBS__;
+        if (data && Array.isArray(data.jobs)) resolve(data);
+        else reject(new Error("jobs.js загрузился без данных"));
+      };
+      script.onerror = () => reject(new Error("jobs.js не загрузился"));
+      document.head.appendChild(script);
+    });
+  }
+
   function categoryLabel(key) { return CATS[key] || CATS.drugo; }
   function sourceLabel(key) { return SOURCES[key] || key || "Источник"; }
 
@@ -741,11 +786,30 @@ if (isBrowser) {
     S.error = null;
     S.loaded = false;
     render();
+    const jsonUrl = assetUrl("jobs.json");
+    let data = null;
+    let fetchError = null;
     try {
-      const res = await fetch("jobs.json", { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      if (!data || !Array.isArray(data.jobs)) throw new Error("Неверный формат jobs.json");
+      data = await fetchJson(jsonUrl);
+    } catch (e) {
+      fetchError = e;
+    }
+    if (!data || !Array.isArray(data.jobs)) {
+      try {
+        data = await loadViaScript();
+      } catch (e) {
+        const first = fetchError && fetchError.message ? fetchError.message : "fetch не удался";
+        S.error = `Не удалось загрузить вакансии. ${first}; резервный способ: ${e.message}. URL: ${jsonUrl}`;
+        render();
+        return;
+      }
+    }
+    if (!data || !Array.isArray(data.jobs)) {
+      S.error = "Файл данных загрузился, но формат неверный: нет массива jobs.";
+      render();
+      return;
+    }
+    try {
       S.jobs = sortJobs(data.jobs.map((j) => Object.assign({}, j, { _blob: undefined })));
       S.byId = new Map(S.jobs.map((j) => [j.id, j]));
       S.loaded = true;
@@ -755,7 +819,7 @@ if (isBrowser) {
       render();
     } catch (e) {
       S.loaded = false;
-      S.error = `Не удалось загрузить вакансии: ${e && e.message ? e.message : "неизвестная ошибка"}`;
+      S.error = `Ошибка обработки данных: ${e && e.message ? e.message : "неизвестная ошибка"}`;
       render();
     }
   }
