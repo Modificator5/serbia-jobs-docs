@@ -42,6 +42,7 @@ const SHARDS = 8;
 const PAGE = 50;
 const THEME_KEY = "sj_theme";
 const FILTERS_KEY = "sj_filters_v1";
+const APP_VERSION = "2026-12-03-2";
 
 function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({
@@ -598,6 +599,7 @@ if (isBrowser) {
       <p>Отклик всегда происходит на сайте-источнике: приложение не собирает отклики и не хранит личные данные. Новости проекта — в канале <a href="https://t.me/rsjoobs" target="_blank" rel="noopener">@rsjoobs</a>.</p>
       <h2>Ограничения</h2>
       <p>Зарплаты указаны как в объявлении. Валюты не приводятся друг к другу, поэтому фильтр по сумме не используется. Часть объявлений публикуется без зарплаты и без города.</p>
+      <p class="note">Версия: ${esc(APP_VERSION)}</p>
     </section>`;
   }
 
@@ -608,7 +610,7 @@ if (isBrowser) {
       else b.removeAttribute("aria-current");
     });
     if (S.error) {
-      view.innerHTML = `<div class="load-error"><p>${esc(S.error)}</p><button type="button" data-action="retry">Повторить</button></div>`;
+      view.innerHTML = `<div class="load-error"><p>${esc(S.error)}</p><p class="note">Версия: ${esc(APP_VERSION)}</p><button type="button" data-action="retry">Повторить</button></div>`;
       return;
     }
     if (!S.loaded) {
