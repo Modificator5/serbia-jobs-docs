@@ -240,6 +240,7 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, .6); }
 .sheet dl { display: grid; grid-template-columns: 110px 1fr; gap: 6px 10px; margin: 14px 0; font-size: 14px; }
 .sheet dt { color: var(--muted); }
 .sheet dd { margin: 0; overflow-wrap: anywhere; }
+.sheet dd a { color: var(--acc); }
 .sheet .desc { color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
 .sheet .go {
   display: block;

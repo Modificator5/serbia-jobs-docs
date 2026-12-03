@@ -42,7 +42,7 @@ const SHARDS = 8;
 const PAGE = 50;
 const THEME_KEY = "sj_theme";
 const FILTERS_KEY = "sj_filters_v1";
-const APP_VERSION = "2026-12-03-3";
+const APP_VERSION = "2026-12-03-4";
 
 function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({
@@ -628,6 +628,9 @@ if (isBrowser) {
       </div>
       <h2>Как пользоваться</h2>
       <p>Ищите по профессии, компании или городу. Фильтры по категории и источнику помогают сузить список. ☆ сохраняет вакансию, «Скрыть» убирает её из ленты. Сохранённые синхронизируются через Telegram CloudStorage, если клиент это поддерживает.</p>
+      <h2>Откуда берётся карточка</h2>
+      <p><b>Заголовок.</b> Основа — <i>title_sr</i> из объявления на сайте-источнике. Русский <i>title_ru</i> не переводится заново для каждой вакансии: он берётся из общего кэша профессий, где каждый уникальный сербский заголовок переведён один раз. Если перевода ещё нет, показывается сербский оригинал.</p>
+      <p><b>Остальные поля.</b> Компания, город, зарплата, дата и текст — как в источнике, без пересчёта валют и без домысливания. Категория определяется автоматически по заголовку и тексту. Контакты (телефон, email) показываются только если они были в самом объявлении или в профиле компании.</p>
       <h2>Контакты и первоисточник</h2>
       <p>Отклик всегда происходит на сайте-источнике: приложение не собирает отклики и не хранит личные данные. Новости проекта — в канале <a href="https://t.me/rsjoobs" target="_blank" rel="noopener">@rsjoobs</a>.</p>
       <h2>Ограничения</h2>
@@ -735,6 +738,8 @@ if (isBrowser) {
         <dt>Категория</dt><dd>${esc(categoryLabel(job.category_tag))}</dd>
         <dt>Источник</dt><dd>${esc(sourceLabel(job.source))}</dd>
         ${job.posted_at ? `<dt>Опубликовано</dt><dd>${esc(job.posted_at)} (${esc(relativeDate(job.posted_at))})</dd>` : ""}
+        ${job.contact_phone ? `<dt>Телефон</dt><dd><a href="tel:${esc(job.contact_phone.replace(/[^\d+]/g, ""))}">${esc(job.contact_phone)}</a></dd>` : ""}
+        ${job.contact_email ? `<dt>Email</dt><dd><a href="mailto:${esc(job.contact_email)}">${esc(job.contact_email)}</a></dd>` : ""}
       </dl>
       ${job.snippet ? `<p class="desc">${esc(job.snippet)}</p>` : ""}
       <button type="button" class="go" data-action="apply" data-id="${esc(job.id)}"${urlOk ? "" : ' disabled aria-disabled="true"'}>${urlOk ? "Откликнуться на источнике" : "Ссылка недоступна"}</button>
@@ -927,6 +932,9 @@ if (isBrowser) {
 
   function wire() {
     view.addEventListener("click", onClick);
+    // The detail sheet is a sibling of #view, so it needs its own delegation.
+    // Without this every button inside the card did nothing.
+    sheet.addEventListener("click", onClick);
     view.addEventListener("input", onInput);
     view.addEventListener("change", onChange);
     document.addEventListener("keydown", onKeydown);
